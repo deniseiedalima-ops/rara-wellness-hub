@@ -75,7 +75,7 @@
   <button data-page="events"><span class="ico">❋</span>Eventos</button>
   <button data-page="instagram"><span class="ico">◎</span>Instagram</button>
   <button data-page="ideas"><span class="ico">✳</span>Ideias</button>
-  <button data-page="design"><span class="ico">◐</span>Design da marca</button>
+  <button data-page="design"><span class="ico">◐</span>Design</button>
   <div class="nav-group">Organização</div>
   <button data-page="meetings"><span class="ico">❍</span>Reuniões</button>
   <button data-page="checklist"><span class="ico">☷</span>Checklist</button>
@@ -409,7 +409,7 @@ function go(p, updateHash=true){
  activePage=p;
  document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===p));
  document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
- document.getElementById('pageTitle').textContent={dashboard:'Dashboard',finance:'Financeiro',registrations:'Inscrições',purchases:'Compras e investimentos',forecast:'Previsões',ideas:'Ideias',events:'Eventos',instagram:'Instagram',links:'Links',checklist:'Checklist',meetings:'Reuniões',design:'Design da marca',partners:'Parceiros'}[p];
+ document.getElementById('pageTitle').textContent={dashboard:'Dashboard',finance:'Financeiro',registrations:'Inscrições',purchases:'Compras e investimentos',forecast:'Previsões',ideas:'Ideias',events:'Eventos',instagram:'Instagram',links:'Links',checklist:'Checklist',meetings:'Reuniões',design:'Design',partners:'Parceiros'}[p];
  if(updateHash && location.hash!=='#'+p) history.replaceState(null,'','#'+p);
  renderAll();
  window.scrollTo({top:0,behavior:'smooth'});
