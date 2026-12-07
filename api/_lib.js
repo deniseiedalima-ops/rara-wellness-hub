@@ -16,7 +16,8 @@ const TYPE_LABEL = {
   links: 'Links',
   checklists: 'Checklist',
   partners: 'Parceiros',
-  forecasts: 'Previsões'
+  forecasts: 'Previsões',
+  meetings: 'Reuniões'
 };
 const COLLECTIONS = Object.keys(TYPE_LABEL);
 
