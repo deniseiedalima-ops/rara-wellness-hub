@@ -80,6 +80,7 @@
   <button data-page="meetings"><span class="ico">❍</span>Reuniões</button>
   <button data-page="checklist"><span class="ico">☷</span>Checklist</button>
   <button data-page="links"><span class="ico">↗</span>Links</button>
+  <button data-page="trash"><span class="ico">♲</span>Lixeira</button>
  </nav>
  <div class="side-bottom"><div class="sync"><span class="dot" id="syncDot"></span><span id="syncText">Modo local · neste navegador</span></div><button class="small-link" onclick="openSettings()">Conta & sincronização</button><br><button class="small-link" onclick="downloadBackup()">Baixar backup completo</button><br>RARA · made with care 🤎</div>
 </aside>
@@ -272,6 +273,11 @@
  <div class="notice">Crie subabas para cada frente da RARA — Post-its, Evento, Instagram, Parcerias ou Operação. Cada subaba tem seus próprios cartões.</div>
  <div class="checklist-layout"><aside class="card checklist-sidebar"><div class="eyebrow">CADERNOS / SUBABAS</div><div id="checklistBoards" class="checklist-board-list"></div></aside><div class="card checklist-content" id="checklistContent"><div class="empty">Escolha uma subaba para visualizar seus post-its.</div></div></div>
 </section>
+<section class="page" id="trash">
+ <div class="card" style="margin-bottom:16px"><h3 style="margin:0 0 6px">Lixeira</h3><p class="muted" style="margin:0">Tudo o que foi excluído no site continua guardado no Notion. Aqui você vê e restaura qualquer item com um clique. Ao restaurar uma compra, o lançamento dela no Financeiro volta junto.</p></div>
+ <div class="toolbar"><input id="trashSearch" placeholder="Buscar na lixeira..." oninput="renderTrash()" style="max-width:260px"><select id="trashType" onchange="renderTrash()" style="max-width:200px"><option value="all">Todos os tipos</option></select><span class="muted" id="trashCount"></span></div>
+ <div class="tablewrap"><table class="data-table"><thead><tr><th>Tipo</th><th>Item</th><th>Valor</th><th>Excluído em</th><th></th></tr></thead><tbody id="trashBody"></tbody></table></div>
+</section>
 <section class="page" id="design">
  <div class="toolbar"><button class="btn" onclick="openModal('brand',{kind:'color'})">＋ Cor</button><button class="btn soft" onclick="openModal('brand',{kind:'font'})">＋ Fonte</button><button class="btn soft" onclick="openModal('brand',{kind:'asset'})">＋ Logo / arquivo</button><button class="btn soft" onclick="openModal('brand',{kind:'product'})">＋ Material com a marca</button><span class="muted">Tudo da identidade visual da RARA em um só lugar.</span></div>
  <div class="design-grid">
@@ -414,12 +420,12 @@ function money(n){return Number(n||0).toLocaleString('pt-BR',{style:'currency',c
 function dateBR(d){if(!d)return '—';return new Date(d+'T12:00:00').toLocaleDateString('pt-BR')}
 function daysTo(d){return Math.ceil((new Date(d+'T00:00:00')-new Date(new Date().toDateString()))/86400000)}
 function go(p, updateHash=true){
- const allowed=['dashboard','finance','registrations','purchases','forecast','ideas','events','instagram','links','checklist','meetings','design','partners'];
+ const allowed=['dashboard','finance','registrations','purchases','forecast','ideas','events','instagram','links','checklist','meetings','design','partners','trash'];
  if(!allowed.includes(p)) p='dashboard';
  activePage=p;
  document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===p));
  document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
- document.getElementById('pageTitle').textContent={dashboard:'Dashboard',finance:'Financeiro',registrations:'Inscrições',purchases:'Compras e investimentos',forecast:'Previsões',ideas:'Ideias',events:'Eventos',instagram:'Instagram',links:'Links',checklist:'Checklist',meetings:'Reuniões',design:'Design',partners:'Parceiros'}[p];
+ document.getElementById('pageTitle').textContent={dashboard:'Dashboard',finance:'Financeiro',registrations:'Inscrições',purchases:'Compras e investimentos',forecast:'Previsões',ideas:'Ideias',events:'Eventos',instagram:'Instagram',links:'Links',checklist:'Checklist',meetings:'Reuniões',design:'Design',partners:'Parceiros',trash:'Lixeira'}[p];
  if(updateHash && location.hash!=='#'+p) history.replaceState(null,'','#'+p);
  renderAll();
  window.scrollTo({top:0,behavior:'smooth'});
@@ -1176,10 +1182,48 @@ function readCard(status){if(status!==CARD_ST)return undefined;const n=x=>Math.m
 function cardRemaining(x){const c=x.card||{},inst=Math.max(1,Number(c.installments)||1),paid=Math.min(inst,Number(c.paidInstallments)||0);return Number(x.amount||0)*(inst-paid)/inst}
 function cardLine(x,st){if(st!==CARD_ST)return '';const c=x.card||{},inst=Math.max(1,Number(c.installments)||1),paid=Math.min(inst,Number(c.paidInstallments)||0);const parts=[`💳 cartão ${esc(c.owner||'—')}`,inst>1?`${inst}x de ${money(Number(x.amount||0)/inst)} · ${paid}/${inst} pagas`:(paid?'fatura paga':'1x'),c.due?`fatura até ${dateBR(c.due)}`:'',c.reimburse&&c.reimburse!=='Não precisa reembolsar'?(c.reimburse.startsWith('Sim')?'<b>reembolsar</b>':'reembolsado ✓'):'',c.notes?esc(c.notes):''].filter(Boolean);return `<div class="card-line">${parts.join(' · ')}</div>`}
 document.addEventListener('change',e=>{const t=e.target;if(t&&t.closest&&t.closest('#modalBody')&&(t.name==='status'||t.name==='paymentStatus')){const b=document.getElementById('cardBox');if(b)b.style.display=t.value===CARD_ST?'':'none'}});
+const TRASH_LABEL={transactions:'Financeiro',registrations:'Inscrição',purchases:'Compra',ideas:'Ideia',events:'Evento',posts:'Instagram',links:'Link',checklists:'Checklist',partners:'Parceiro',forecasts:'Previsão',meetings:'Reunião',brand:'Design'};
+function trashItems(){
+ const live=new Set();SYNC_COLLECTIONS.forEach(c=>(data[c]||[]).forEach(o=>o&&live.add(c+':'+o.id)));
+ return (SYNC.trash||[]).filter(t=>!live.has(t.key)).sort((a,b)=>String(b.edited).localeCompare(String(a.edited)));
+}
+function renderTrash(){try{renderTrashInner()}catch(e){console.warn('lixeira',e)}}
+function renderTrashInner(){
+ const body=document.getElementById('trashBody');if(!body)return;
+ const typeSel=document.getElementById('trashType');const q=(document.getElementById('trashSearch').value||'').toLocaleLowerCase('pt-BR');
+ const all=trashItems();
+ const types=[...new Set(all.map(t=>t.collection))];const cur=typeSel.value;
+ typeSel.innerHTML='<option value="all">Todos os tipos</option>'+types.map(c=>`<option value="${c}">${esc(TRASH_LABEL[c]||c)}</option>`).join('');
+ typeSel.value=types.includes(cur)?cur:'all';
+ const rows=all.filter(t=>{if(typeSel.value!=='all'&&t.collection!==typeSel.value)return false;const sm=syncSummary(t.collection,t.obj)||{};return !q||String(sm.title||'').toLocaleLowerCase('pt-BR').includes(q)});
+ document.getElementById('trashCount').textContent=all.length?`${rows.length} de ${all.length} itens`:'';
+ if(!SYNC.trash){body.innerHTML='<tr><td colspan="5" class="muted">Entre com o Google para ver a lixeira (ela vem do Notion).</td></tr>';return}
+ body.innerHTML=rows.length?rows.map(t=>{const sm=syncSummary(t.collection,t.obj)||{};const when=t.edited?new Date(t.edited).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+  return `<tr><td><span class="pill">${esc(TRASH_LABEL[t.collection]||t.collection)}</span></td><td><b>${esc(sm.title||t.key)}</b>${sm.status?`<div class="muted">${esc(sm.status)}</div>`:''}</td><td>${sm.amount!=null&&sm.amount!==''?money(sm.amount):'—'}</td><td>${esc(when)}</td><td><button class="btn soft" onclick="restoreTrash('${esc(t.key)}')">↺ Restaurar</button></td></tr>`}).join(''):'<tr><td colspan="5" class="muted">A lixeira está vazia.</td></tr>';
+}
+function restoreTrash(key){
+ const t=(SYNC.trash||[]).find(x=>x.key===key);if(!t)return;
+ const keys=[key];
+ const linked=t.obj.transactionId?'transactions:'+t.obj.transactionId:null;
+ if(linked&&(SYNC.trash||[]).some(x=>x.key===linked))keys.push(linked);
+ if(t.collection==='transactions'){const p=(SYNC.trash||[]).find(x=>x.collection==='purchases'&&x.obj.transactionId===t.obj.id);if(p)keys.push(p.key)}
+ const rs=removedSet(),ud=userDeletedSet();
+ for(const k of keys){
+  const it=SYNC.trash.find(x=>x.key===k);if(!it)continue;
+  rs.delete(k);ud.delete(k);
+  data[it.collection] ||= [];
+  if(!data[it.collection].some(o=>String(o.id)===String(it.obj.id)))data[it.collection].push(it.obj);
+  SYNC.trash=SYNC.trash.filter(x=>x.key!==k);
+ }
+ try{localStorage.setItem(REMOVED_KEY,JSON.stringify([...rs]))}catch{}
+ saveUserDeleted(ud);
+ persist();
+ alert(keys.length>1?'Restaurado (junto com o item vinculado).':'Restaurado.');
+}
 function renderAll(){
  try{if(linkPurchasesToFinance())setTimeout(()=>persist(),0)}catch(e){console.error(e)}
  data.transactions ||= [];data.registrations ||= [];data.purchases ||= [];data.ideas ||= [];data.events ||= [];data.posts ||= [];data.links ||= [];data.partners ||= [];data.checklists ||= [];data.forecasts ||= [];data.meetings ||= [];data.brand ||= [];
- renderDashboard();renderFinance();renderRegistrations();renderPurchases();renderIdeas();renderEvents();renderInstagram();renderLinks();renderChecklist();renderMeetings();renderDesign();renderPartners();refreshForecastMeta();
+ renderDashboard();renderFinance();renderRegistrations();renderPurchases();renderIdeas();renderEvents();renderInstagram();renderLinks();renderChecklist();renderMeetings();renderDesign();renderPartners();renderTrash();refreshForecastMeta();
 }
 function exportCSV(){let rows=[['Tipo','Data','Descrição','Categoria','Evento','Status','Valor'],...data.transactions.map(x=>[x.type,x.date,x.description,x.category,x.event,x.status,x.amount])];let csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='rara-financeiro.csv';a.click();URL.revokeObjectURL(a.href)}
 document.getElementById('todayLabel').textContent=new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'});
@@ -1268,6 +1312,7 @@ function mergeRemote(records,state){
   if(!prev||(prev.deleted&&!rec.deleted)||(prev.deleted===rec.deleted&&String(rec.edited)>String(prev.edited)))R.set(r.key,rec);
  }
  SYNC.remoteKeys=new Set(R.keys());
+ SYNC.trash=[...R.values()].filter(r=>r.deleted).map(r=>{let obj=null;try{obj=JSON.parse(r.json)}catch{}return obj&&typeof obj==='object'?{key:r.key,collection:r.key.split(':')[0],obj,edited:r.edited}:null}).filter(Boolean);
  const L=flattenData(data);
  const next={};SYNC_COLLECTIONS.forEach(c=>next[c]=[...data[c]]);
  const ord=new Map();
