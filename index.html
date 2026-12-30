@@ -381,12 +381,22 @@ function uid(){
 const REMOVED_KEY='rara_removed_keys';
 function removedSet(){try{const a=JSON.parse(localStorage.getItem(REMOVED_KEY)||'[]');return new Set(Array.isArray(a)?a:[])}catch{return new Set()}}
 function markRemoved(collection,id){if(!id)return;try{const s=removedSet();s.add(collection+':'+id);localStorage.setItem(REMOVED_KEY,JSON.stringify([...s]))}catch(e){console.warn(e)}}
+const USER_DEL_KEY='rara_user_deleted';
+function userDeletedSet(){try{return new Set(JSON.parse(localStorage.getItem(USER_DEL_KEY)||'[]'))}catch{return new Set()}}
+function saveUserDeleted(set){try{localStorage.setItem(USER_DEL_KEY,JSON.stringify([...set]))}catch{}}
+// Exclusão feita de verdade por alguém neste aparelho: só estas são enviadas ao Notion como "Excluído".
+function userRemoved(collection,id){if(!id)return;markRemoved(collection,id);const s=userDeletedSet();s.add(collection+':'+id);saveUserDeleted(s)}
 function isRemoved(collection,id){return removedSet().has(collection+':'+id)}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||structuredClone(initial)}catch{return structuredClone(initial)}}
+let MY_REV=null;try{MY_REV=localStorage.getItem('rara_data_rev')}catch{}
+function reloadFromOtherTab(){try{data=load();MY_REV=localStorage.getItem('rara_data_rev');if(typeof renderAll==='function')renderAll()}catch(e){console.warn(e)}}
+window.addEventListener('storage',e=>{if(e.key===KEY||e.key==='rara_data_rev'){if(document.getElementById('modal')?.classList.contains('open'))return;reloadFromOtherTab()}});
+function ensureFreshData(){try{const rev=localStorage.getItem('rara_data_rev');if(rev&&rev!==MY_REV)reloadFromOtherTab()}catch{}}
 function persist(){
  try{
   if(typeof stampChanges==='function') stampChanges();
   localStorage.setItem(KEY,JSON.stringify(data));
+  MY_REV=Date.now()+'-'+Math.random().toString(36).slice(2,7);localStorage.setItem('rara_data_rev',MY_REV);
   if(typeof takeStampSnapshot==='function') takeStampSnapshot();
  }catch(err){
   console.error('Falha ao salvar dados localmente:',err);
@@ -603,6 +613,7 @@ function saveModal(){
     data.registrations.unshift(registration);
    }
    if(registration.transactionId){
+    userRemoved('transactions',registration.transactionId);
     data.transactions=data.transactions.filter(t=>t.id!==registration.transactionId);
     registration.transactionId=null;
    }
@@ -833,9 +844,9 @@ function removeItem(group,id){
  if(!confirm('Deseja excluir este registro?'))return;
  if(group==='transactions'){
   const linked=(data.purchases||[]).find(p=>p.transactionId===id);
-  if(linked){markRemoved('purchases',linked.id);data.purchases=data.purchases.filter(p=>p.id!==linked.id)}
+  if(linked){userRemoved('purchases',linked.id);data.purchases=data.purchases.filter(p=>p.id!==linked.id)}
  }
- markRemoved(group,id);
+ userRemoved(group,id);
  data[group]=data[group].filter(x=>x.id!==id);
  if(group==='events'&&selectedEvent===id)selectedEvent=null;
  persist();
@@ -857,7 +868,7 @@ function toggleChecklistLine(bid,tid,i,on){let b=data.checklists.find(x=>x.id===
 function toggleChecklistTask(bid,tid,done){let b=data.checklists.find(x=>x.id===bid),t=b?.tasks?.find(x=>x.id===tid);if(!t)return;t.done=done;persist()}
 function deleteChecklistTask(bid,tid){if(!confirm('Excluir este post-it?'))return;let b=data.checklists.find(x=>x.id===bid);if(!b)return;b.tasks=(b.tasks||[]).filter(x=>x.id!==tid);persist()}
 function renameChecklistBoard(id){let b=data.checklists.find(x=>x.id===id),name=prompt('Novo nome da subaba:',b.name);if(!name||!name.trim())return;b.name=name.trim();persist()}
-function deleteChecklistBoard(id){let b=data.checklists.find(x=>x.id===id);if(!confirm(`Excluir a subaba "${b.name}" e todos os post-its dela?`))return;data.checklists=data.checklists.filter(x=>x.id!==id);selectedChecklistBoard=data.checklists[0]?.id||null;persist()}
+function deleteChecklistBoard(id){let b=data.checklists.find(x=>x.id===id);if(!confirm(`Excluir a subaba "${b.name}" e todos os post-its dela?`))return;userRemoved('checklists',id);data.checklists=data.checklists.filter(x=>x.id!==id);selectedChecklistBoard=data.checklists[0]?.id||null;persist()}
 function renderLinks(){
  const query=(document.getElementById('linkSearch')?.value||'').trim().toLocaleLowerCase('pt-BR');
  const items=(data.links||[]).filter(x=>!query||String(x.title||'').toLocaleLowerCase('pt-BR').includes(query)||String(x.category||'').toLocaleLowerCase('pt-BR').includes(query)||String(x.notes||'').toLocaleLowerCase('pt-BR').includes(query));
@@ -951,9 +962,9 @@ function removeRegistration(id){
  const r=(data.registrations||[]).find(x=>x.id===id);
  if(!r)return;
  if(!confirm(`Excluir a inscrição de ${r.attendee}?${r.transactionId?' O lançamento correspondente também será removido do Financeiro.':''}`))return;
- markRemoved('registrations',id);
+ userRemoved('registrations',id);
  data.registrations=data.registrations.filter(x=>x.id!==id);
- if(r.transactionId){markRemoved('transactions',r.transactionId);data.transactions=data.transactions.filter(x=>x.id!==r.transactionId)}
+ if(r.transactionId){userRemoved('transactions',r.transactionId);data.transactions=data.transactions.filter(x=>x.id!==r.transactionId)}
  persist();
 }
 function exportRegistrationsPDF(){
@@ -995,9 +1006,9 @@ function editPurchase(id){openModal('purchase-edit',{id})}
 function deletePurchase(id){
  const x=(data.purchases||[]).find(p=>p.id===id);if(!x)return;
  if(!confirm(`Excluir a compra "${x.item}"?${x.transactionId?' O lançamento correspondente também será removido do Financeiro.':''}`))return;
- markRemoved('purchases',id);
+ userRemoved('purchases',id);
  data.purchases=data.purchases.filter(p=>p.id!==id);
- if(x.transactionId){markRemoved('transactions',x.transactionId);data.transactions=data.transactions.filter(t=>t.id!==x.transactionId)}
+ if(x.transactionId){userRemoved('transactions',x.transactionId);data.transactions=data.transactions.filter(t=>t.id!==x.transactionId)}
  persist();
 }
 function exportPurchasesPDF(){
@@ -1135,7 +1146,7 @@ function renderDesign(){
  document.getElementById('brandQuick').innerHTML='<span class="muted" style="font-size:11.5px;align-self:center">Adicionar rápido:</span>'+BRAND_QUICK.filter(q=>!have.has(q.toLowerCase())).map(q=>`<button type="button" onclick="openModal('brand',{kind:'product',name:'${q}'})">＋ ${q}</button>`).join('');
  document.getElementById('brandProducts').innerHTML=prods.map(x=>{const unit=Number(x.unitPrice||0),q=Number(x.quantity||0);return `<div class="product"><span class="pill ${x.status==='Pronto / entregue'||x.status==='Aprovado'?'':'pink'}">${esc(x.status||'Ideia')}</span><b>${esc(x.name)}</b>${x.description?`<div style="margin-top:4px">${esc(x.description)}</div>`:''}<div style="margin-top:6px">${[x.colors?'🎨 '+esc(x.colors):'',x.vendor?'🏷 '+esc(x.vendor):'',q?q+' un.':'',unit?money(unit)+'/un.'+(q?' · total '+money(unit*q):''):'',x.due?'prazo '+dateBR(x.due):''].filter(Boolean).join(' · ')}</div>${x.url?`<div>${link(x.url)} <span class="muted">(arte / mockup)</span></div>`:''}${x.notes?`<div class="muted">${esc(x.notes)}</div>`:''}${whoLine(x)}${acts(x)}</div>`}).join('')||'<div class="empty">Nenhum material cadastrado ainda. Use os botões acima para começar.</div>';
 }
-function deleteBrand(id){const x=(data.brand||[]).find(b=>b.id===id);if(!x)return;if(!confirm(`Excluir "${x.name}"?`))return;markRemoved('brand',id);data.brand=data.brand.filter(b=>b.id!==id);persist()}
+function deleteBrand(id){const x=(data.brand||[]).find(b=>b.id===id);if(!x)return;if(!confirm(`Excluir "${x.name}"?`))return;userRemoved('brand',id);data.brand=data.brand.filter(b=>b.id!==id);persist()}
 function meetingLines(t){return String(t||'').split('\n').map(r=>r.replace(/^\s*(?:[-•*·–]|\d+[.)])\s*/,'').replace(/^[⁠​\s]+/,'').trim()).filter(Boolean)}
 const mKey=t=>t.toLowerCase().replace(/\s+/g,' ');
 function findTask(link){const b=(data.checklists||[]).find(x=>x.id===link?.boardId);const t=b?.tasks?.find(x=>x.id===link.taskId);return {b,t}}
@@ -1154,7 +1165,7 @@ function renderMeetings(){
   <div class="meeting-cols"><div class="meeting-col"><h4>Pauta <span class="muted" style="letter-spacing:0;text-transform:none;font-weight:400">${agenda.filter(a=>done.has(mKey(a))).length}/${agenda.length} discutidos</span></h4>${agendaHtml}</div><div class="meeting-col"><h4>O que conversamos</h4><div class="txt">${m.notes?esc(m.notes):'<span class="muted">Sem anotações.</span>'}</div></div><div class="meeting-col"><h4>Acordos → tarefas <span class="muted" style="letter-spacing:0;text-transform:none;font-weight:400">${dec.length-pending}/${dec.length}</span></h4>${decHtml}</div></div>${m.next?`<div class="meeting-next"><b>Para a próxima reunião:</b>\n${esc(m.next)}</div>`:''}</div>`}).join('')||`<div class="card empty">${all.length?'Nenhuma reunião com esses filtros.':'Nenhuma reunião registrada ainda. Clique em “＋ Nova reunião” para começar a pauta.'}</div>`;
 }
 function toggleAgenda(id,i,on){const m=(data.meetings||[]).find(x=>x.id===id);if(!m)return;const a=meetingLines(m.agenda)[i];if(!a)return;const s=new Set(m.agendaDone||[]);on?s.add(mKey(a)):s.delete(mKey(a));m.agendaDone=[...s];persist()}
-function deleteMeeting(id){const m=(data.meetings||[]).find(x=>x.id===id);if(!m)return;if(!confirm(`Excluir a reunião "${m.title}"? As tarefas já criadas no Checklist continuam lá.`))return;markRemoved('meetings',id);data.meetings=data.meetings.filter(x=>x.id!==id);persist()}
+function deleteMeeting(id){const m=(data.meetings||[]).find(x=>x.id===id);if(!m)return;if(!confirm(`Excluir a reunião "${m.title}"? As tarefas já criadas no Checklist continuam lá.`))return;userRemoved('meetings',id);data.meetings=data.meetings.filter(x=>x.id!==id);persist()}
 const CARD_ST='Pago com cartão de crédito';
 const isPaidSt=s=>s==='Pago'||s==='Pago/Recebido'||s===CARD_ST;
 const CARD_OWNERS=['Denise','Maria Eduarda','Cartão da RARA','Outra pessoa'];
@@ -1278,7 +1289,8 @@ function mergeRemote(records,state){
    saveConflict(key,l.obj);putLocal(c,id,r.obj);S[key]=r.hash; // mudou nos dois: vale o Notion, local guardado
   }else if(r){
    if(r.deleted){if(s)delete S[key];markRemoved(c,id);continue}
-   if(s&&r.hash===s)continue; // apagado aqui depois de sincronizar: será marcado como excluído
+   if(s&&r.hash===s&&userDeletedSet().has(key))continue; // apagado de verdade aqui: será marcado como excluído
+   // sumiu deste aparelho sem ninguém apagar (aba antiga, navegador limpo...): recupera do Notion
    putLocal(c,id,r.obj);S[key]=r.hash;
   }else if(l&&s){
    delete S[key]; // a linha sumiu do Notion: o registro local será enviado de novo
@@ -1307,7 +1319,13 @@ function computeOps(state){
   }
   ops.push(op);
  }
- for(const key of Object.keys(S))if(!L.has(key)){const c=key.slice(0,key.indexOf(':'));markRemoved(c,key.slice(c.length+1));ops.push({action:'delete',key,collection:c})}
+ const ud=userDeletedSet();
+ for(const key of Object.keys(S))if(!L.has(key)){
+  const c=key.slice(0,key.indexOf(':'));
+  if(ud.has(key))ops.push({action:'delete',key,collection:c});
+  else delete S[key]; // não foi apagado por ninguém aqui: não apaga no Notion, recupera na próxima leitura
+ }
+ for(const k of [...ud])if(!(k in S)&&!L.has(k))ud.delete(k);saveUserDeleted(ud);
  return ops;
 }
 async function api(path,opts={}){
@@ -1350,6 +1368,7 @@ async function runSync({pull=false}={}){
  if(!SYNC.account)return;
  if(SYNC.busy){SYNC.pending=true;return}
  SYNC.busy=true;SYNC.error=null;
+ ensureFreshData();
  try{
   if(pull||!SYNC.remoteKeys){setSyncStatus('Buscando dados no Notion…',true);await pullRemote()}
   const state=loadSyncState();
